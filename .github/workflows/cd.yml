@@ -21,6 +21,14 @@ jobs:
     name: Deploy
     runs-on: ubuntu-latest
 
+    # Expose le secret a TOUTES les etapes du job. drizzle-kit lit
+    # DATABASE_URL depuis l'environnement, exactement comme en local ou
+    # il la trouve dans .env. Contrairement a Google Cloud, Turso
+    # n'offre pas de federation d'identite : il faut donc un vrai secret
+    # stocke, et c'est le seul du projet.
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
     steps:
       - name: Check out code
         uses: actions/checkout@v6
@@ -61,6 +69,14 @@ jobs:
       # decide de ce qui est televerse — il tient .env a l'ecart.
       - name: Build and push the Docker image
         run: gcloud builds submit --tag us-central1-docker.pkg.dev/notely-ts-2612191258/notely-ar-repo/notely:latest .
+
+      # Place entre la construction et le deploiement, deliberement :
+      #   - si l'image ne se construit pas, la base n'est pas touchee ;
+      #   - le schema est a jour AVANT que le nouveau code ne tourne.
+      # L'ordre inverse laisserait le nouveau code interroger un schema
+      # qu'il ne connait pas encore.
+      - name: Run database migrations
+        run: npm run db:migrate
 
       # Met a jour le service Cloud Run avec l'image tout juste poussee.
       # --allow-unauthenticated doit etre repete a chaque deploiement :
